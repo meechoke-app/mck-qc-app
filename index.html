@@ -1,0 +1,91 @@
+<!DOCTYPE html>
+<html lang="th">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no, viewport-fit=cover">
+  <title>ระบบบันทึกผลตรวจ QC</title>
+
+  <!-- PWA Manifest (Android) -->
+  <link rel="manifest" href="./manifest.json">
+  <meta name="theme-color" content="#17404A">
+
+  <!-- PWA Meta Tags (iOS Safari) -->
+  <meta name="apple-mobile-web-app-capable" content="yes">
+  <meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
+  <meta name="apple-mobile-web-app-title" content="QC System">
+  <link rel="apple-touch-icon" href="./icon-192.png">
+
+  <style>
+    * { box-sizing: border-box; margin: 0; padding: 0; }
+    html, body {
+      width: 100%;
+      height: 100%;
+      overflow: hidden;
+      background-color: #17404A;
+    }
+    iframe {
+      display: block;
+      width: 100%;
+      height: 100dvh;
+      border: none;
+      background-color: #F4F7F7;
+    }
+  </style>
+</head>
+<body>
+  <iframe
+    id="appFrame"
+    src="about:blank"
+    allow="camera; microphone; fullscreen; clipboard-read; clipboard-write"
+    allowfullscreen
+  ></iframe>
+
+
+  <script>
+    var BASE_GAS_URL = 'https://script.google.com/macros/s/AKfycbysV-YAYg0Ilpqfn2TMqn-jvjMl_YAjatVFUj9Fcd11GFO8Ziu8vWQAbNsh2q1N0oI3/exec';
+     var frame = document.getElementById('appFrame');
+
+    // อ่าน query ทั้งหมดจาก URL ของ GitHub (เช่น ?jobId=...) แล้วส่งต่อไปยัง GAS พร้อม wrapper=1
+    var initUrl = new URL(BASE_GAS_URL);
+    var incomingParams = new URLSearchParams(window.location.search);
+    incomingParams.forEach(function(value, key) {
+      initUrl.searchParams.set(key, value);
+    });
+    initUrl.searchParams.set('wrapper', '1');
+    frame.src = initUrl.toString();
+
+    // รับคำสั่งจาก GAS iframe
+    window.addEventListener('message', function(e) {
+      if (!e.data || !e.data.type) return;
+
+      // 1. เปลี่ยนหน้าภายใน iframe (คงค่า wrapper=1 ไว้เสมอ)
+      if (e.data.type === 'GAS_NAVIGATE' && e.data.url) {
+        if (String(e.data.url).indexOf('https://script.google.com/') === 0) {
+          var nextUrl = new URL(e.data.url);
+          nextUrl.searchParams.set('wrapper', '1');
+          frame.src = nextUrl.toString();
+        }
+        return;
+      }
+
+      // 2. บันทึก / ลบ ชื่อผู้ใช้บนโดเมนหลัก (ไม่โดน Safari บล็อก)
+      if (e.data.type === 'SAVE_USERNAME') {
+        try {
+          if (e.data.username) localStorage.setItem('pdi_remember_username', e.data.username);
+          else localStorage.removeItem('pdi_remember_username');
+        } catch (err) {}
+        return;
+      }
+
+      // 3. ส่งชื่อผู้ใช้ที่จำไว้กลับเข้า iframe
+      if (e.data.type === 'GET_USERNAME') {
+        var saved = '';
+        try { saved = localStorage.getItem('pdi_remember_username') || ''; } catch (err) {}
+        if (e.source) {
+          e.source.postMessage({ type: 'SAVED_USERNAME', username: saved }, '*');
+        }
+      }
+    });
+  </script>
+</body>
+</html>
